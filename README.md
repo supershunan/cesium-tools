@@ -222,7 +222,7 @@ const {
 | **距离** `measureDistance` | **左键** 依次加点折线；**右键** 结束当前折线段并开始下一段（若继续测量） |
 | **面积** `measureArea` | **左键** 加顶点；**右键** 闭合并完成当前多边形 |
 | **角度** `measureAngle` | **左键** 加折线顶点（第三点起显示夹角）；**右键** 结束（至少 3 点） |
-| **方位角** `measureBearing` | **左键** 依次拾取起点和终点，显示从真北顺时针计算的方位角；**右键** 结束工具 |
+| **方位角** `measureBearing` | **左键** 拾取起点，移动鼠标实时预览；**右键** 确定终点并结束工具 |
 
 ### 常用选项摘要
 
@@ -475,4 +475,5 @@ measureDistance.addToolsEventListener('cesiumToolsFxt', (e) => {
 ## 许可证
 
 [MIT](./LICENSE)
+
 

@@ -77,6 +77,7 @@ export type {
     AreaActiveOptions,
     LengthActiveOptions,
     BearingActiveOptions,
+    BearingMeasurementResult,
     MeasurementActions,
     Measure,
 } from '@tools/measure/index';

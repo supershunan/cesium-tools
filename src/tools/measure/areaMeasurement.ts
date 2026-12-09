@@ -115,13 +115,13 @@ export default class AreaMeasurement extends MouseEvent {
     }
 
     protected rightClickEvent(): void {
-        this.handler.setInputAction(async (e: { position: Cesium.Cartesian2 }) => {
-            const currentPosition = this.viewer.scene.pickPosition(e.position);
-            if (!currentPosition || !this.cesium.defined(currentPosition)) return;
-
+        this.handler.setInputAction(() => {
             const index = this.state.curSort;
             const points = this.pointDatas.get(index) ?? [];
-            if (points.length < 3) return;
+            if (points.length < 3) {
+                this.deactivate();
+                return;
+            }
 
             const tempPositions = [...(this.pointDatas.get(index) || [])].map((item) => {
                 return JSON.parse(item);
@@ -131,10 +131,14 @@ export default class AreaMeasurement extends MouseEvent {
                 JSON.stringify(tempPositions[tempPositions.length - 1])
             );
 
-            await this.createAreaTip(tempPositions, 'click');
-
             this.state.curSort = index + 1;
+            this.areaMoveGeneration++;
+            if (this.tipAreaEntity) this.viewer.entities.remove(this.tipAreaEntity);
+            this.tipAreaEntity = undefined;
             this.unRegisterEvents();
+            void this.createAreaTip(tempPositions, 'click').catch((error) => {
+                console.error('地形面积计算失败', error);
+            });
         }, this.cesium.ScreenSpaceEventType.RIGHT_CLICK);
     }
 

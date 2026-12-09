@@ -82,8 +82,8 @@ export default class LengthMeasurement extends MouseEvent {
         this.polylineEntities = {};
         this.tipMoveEntity = undefined;
         this.tipEntities = [];
-        this.distanceMoveGeneration = 0;
-        this.distanceClickGeneration = 0;
+        this.distanceMoveGeneration++;
+        this.distanceClickGeneration++;
     }
 
     addToolsEventListener<T>(eventName: string, callback: EventCallback<T>) {
@@ -307,7 +307,7 @@ export default class LengthMeasurement extends MouseEvent {
         } else if (line?.template) {
             text = line.template.replace('{}', primaryStr);
         } else {
-            text = use3d ? `贴地距离${primaryStr}m` : `直线距离${primaryStr}m`;
+            text = use3d ? `椭球测地距离${primaryStr}m` : `空间直线距离${primaryStr}m`;
         }
 
         const tipEntity = this.viewer.entities.add({

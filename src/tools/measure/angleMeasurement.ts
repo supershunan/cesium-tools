@@ -144,7 +144,10 @@ export default class AngleMeasurement extends MouseEvent {
 
             const index = this.state.curSort;
             const points = this.pointDatas.get(index) ?? [];
-            if (points.length < 3) return;
+            if (points.length < 3) {
+                this.deactivate();
+                return;
+            }
 
             const tempPositions = [...(this.pointDatas.get(index) || [])].map((item) => {
                 return JSON.parse(item);

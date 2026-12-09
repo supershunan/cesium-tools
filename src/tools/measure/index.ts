@@ -23,9 +23,10 @@ export interface LabelOptions {
     disableDepthTestDistance?: number;
     /**
      * 自定义标签文案；入参为原始数值（米、度等），便于自行换算或国际化
-     * - 长度：value1 为当前线段距离（贴地为测地距离，否则为平面距离）
-     * - 面积：value1 为椭球面积、value2 为笛卡尔面积、value3 为地形表面积（平方米）
+     * - 长度：value1 为当前线段距离（clampToGround 时为椭球测地距离，并非沿地形距离；否则为空间直线距离）
+     * - 面积：value1 为椭球面积、value2 为笛卡尔面积、value3 为地形表面积（平方米；移动预览时未计算）
      * - 角度：边长标签 value1 为平面距离；角点标签 value1 为角度（度）
+     * - 方位角：value1 为从真北顺时针计算的角度（度，0～360）
      */
     customRender?: (value1: number, value2?: number, value3?: number, value4?: number) => string;
 }
@@ -40,8 +41,6 @@ export interface AngleActiveOptions {
 
 export interface AreaActiveOptions {
     clampToGround?: boolean;
-    pass2D?: boolean;
-    pass3D?: boolean;
     /** 地形表面积采样网格边长，单位米；值越小越精细但越慢。 */
     terrainSampleStepMeters?: number;
     /** 未设置 terrainSampleStepMeters 时，最长方向默认切分数量。 */
@@ -59,20 +58,44 @@ export interface LengthActiveOptions {
 }
 
 export interface BearingActiveOptions {
-    bearing?: LabelOptions;
+    /** 方位角标签。默认显示 N 35° E 等象限方位；template 中第一个 {} 为 0～360° 数值。 */
+    bearing?: Pick<
+        LabelOptions,
+        | 'show'
+        | 'template'
+        | 'font'
+        | 'fillColor'
+        | 'outlineColor'
+        | 'outlineWidth'
+        | 'style'
+        | 'customRender'
+    >;
 }
 
-export interface MeasurementActions<T = unknown> {
+export interface BearingMeasurementResult {
+    /** 固定为 bearingMeasurement，用于区分同一事件通道上的工具结果。 */
+    type: 'bearingMeasurement';
+    /** 右键完成测量后派发。 */
+    status: 'finished';
+    /** 起点真北顺时针到终点方向的角度，单位度，范围 [0, 360)。 */
+    bearing: number;
+    /** 起点，Cesium 世界坐标（ECEF），单位米。 */
+    start: Cesium.Cartesian3;
+    /** 终点，Cesium 世界坐标（ECEF），单位米。 */
+    end: Cesium.Cartesian3;
+}
+
+export interface MeasurementActions<T = unknown, TEvent = unknown> {
     /** 激活 */
     active: (options?: T) => void;
     /** 注销 */
     deactivate: () => void;
     /** 清除图层 */
     clear: () => void;
-    /** 事件名 cesiumToolsFxt */
-    addToolsEventListener: (eventName: string, callback: EventCallback<unknown>) => void;
-    /** 事件名 cesiumToolsFxt */
-    removeToolsEventListener: (eventName: string, callback?: EventCallback<unknown>) => void;
+    /** 订阅工具事件；具体事件名取决于测量类型。 */
+    addToolsEventListener: (eventName: string, callback: EventCallback<TEvent>) => void;
+    /** 移除工具事件监听。 */
+    removeToolsEventListener: (eventName: string, callback?: EventCallback<TEvent>) => void;
 }
 
 export interface Measure {
@@ -82,44 +105,42 @@ export interface Measure {
     measureArea: MeasurementActions<AreaActiveOptions>;
     /** 角度测量 */
     measureAngle: MeasurementActions<AngleActiveOptions>;
-    /** 两点真北方位角测量 */
-    measureBearing: MeasurementActions<BearingActiveOptions>;
+    /**
+     * 两点真北方位角测量：active() 后左键选起点，移动鼠标预览，右键确定终点。
+     * addToolsEventListener('cesiumToolsFxt', (event) => console.log(event.detail.bearing))
+     * 可读取完成角度；clear() 仅清图形，deactivate() 清图形并退出交互。
+     */
+    measureBearing: MeasurementActions<BearingActiveOptions, BearingMeasurementResult>;
 }
 
 export function useMeasure(viewer: Cesium.Viewer, cesium: typeof Cesium): Measure {
-    // 存储测量实例
-    const currentMeasurement: Record<string, MeasurementActions<any>> = {};
-
     // 通用的创建测量方法
-    const createMeasurement = <T = unknown>(
+    const createMeasurement = <T = unknown, TEvent = unknown>(
         MeasurementClass: new (
             viewer: Cesium.Viewer,
             handler: Cesium.ScreenSpaceEventHandler,
             cesium: typeof Cesium
-        ) => MeasurementActions<T>,
-        type: string
-    ): MeasurementActions<T> => {
-        if (!currentMeasurement[type]) {
-            const handler = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
-            const measurement = new MeasurementClass(viewer, handler, cesium);
-            currentMeasurement[type] = measurement;
-        }
+        ) => MeasurementActions<T, TEvent>,
+        _type: string
+    ): MeasurementActions<T, TEvent> => {
+        const handler = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
+        const measurement = new MeasurementClass(viewer, handler, cesium);
 
         return {
             active: (options?: T) => {
-                currentMeasurement[type]?.active(options);
+                measurement.active(options);
             },
             deactivate: () => {
-                currentMeasurement[type]?.deactivate();
+                measurement.deactivate();
             },
             clear: () => {
-                currentMeasurement[type]?.clear();
+                measurement.clear();
             },
             addToolsEventListener: (eventName, callback) => {
-                currentMeasurement[type]?.addToolsEventListener(eventName, callback);
+                measurement.addToolsEventListener(eventName, callback);
             },
             removeToolsEventListener: (eventName, callback) => {
-                currentMeasurement[type]?.removeToolsEventListener(eventName, callback);
+                measurement.removeToolsEventListener(eventName, callback);
             },
         };
     };
@@ -134,11 +155,10 @@ export function useMeasure(viewer: Cesium.Viewer, cesium: typeof Cesium): Measur
         AngleMeasurement,
         MeasureTypeEnum.angle
     );
-    const measureBearing = createMeasurement<BearingActiveOptions>(
+    const measureBearing = createMeasurement<BearingActiveOptions, BearingMeasurementResult>(
         BearingMeasurement,
         MeasureTypeEnum.bearing
     );
 
     return { measureDistance, measureArea, measureAngle, measureBearing };
 }
-

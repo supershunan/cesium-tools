@@ -88,3 +88,37 @@
         max-height: calc(100vh - 60px);
     }
 }
+
+.radar-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.radar-fields label {
+    color: #aebfc8;
+    font-size: 11px;
+}
+
+.radar-fields input {
+    box-sizing: border-box;
+    width: 100%;
+    margin-top: 3px;
+    padding: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.25);
+    color: #eef4f7;
+}
+
+.radar-message,
+.radar-result {
+    color: #dbe8ed;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.radar-result {
+    margin-top: 10px;
+}

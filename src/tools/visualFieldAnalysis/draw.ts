@@ -13,6 +13,7 @@ export default class Draw extends MouseDrawBase {
     drawViewshedEntity?: ViewShed;
     private plotDrawTip?: PlotDrawTip;
     private options: DrawOptionsImpl;
+    private lastPreviewUpdate = 0;
 
     constructor(viewer: Cesium.Viewer, handler: Cesium.ScreenSpaceEventHandler) {
         super(viewer, handler);
@@ -52,10 +53,10 @@ export default class Draw extends MouseDrawBase {
 
     protected leftClickEvent(): void {
         this.handler.setInputAction((e: { position: Cesium.Cartesian2 }) => {
-            this.currentClickCount++;
             const currentPosition = this.viewer.scene.pickPosition(e.position);
 
             if (!currentPosition || !Cesium.defined(currentPosition)) return;
+            this.currentClickCount++;
 
             if (this.currentClickCount === CurrentCountEnum.start) {
                 this.plotDrawTip?.setContent([this.options.endText]);
@@ -72,7 +73,7 @@ export default class Draw extends MouseDrawBase {
 
             if (this.currentClickCount === CurrentCountEnum.end) {
                 this.drawViewshedEntity?.updatePosition(currentPosition);
-                this.drawViewshedEntity?.update();
+                this.drawViewshedEntity?.finalizeTerrain();
                 this.dispatch('cesiumToolsFxt', {
                     type: ToolsEventTypeEnum.visualFieldAnalysis,
                     status: 'finished',
@@ -92,7 +93,11 @@ export default class Draw extends MouseDrawBase {
 
             if (this.currentClickCount === CurrentCountEnum.start && this.drawViewshedEntity) {
                 this.drawViewshedEntity.updatePosition(currentPosition);
-                this.drawViewshedEntity.update();
+                const now = performance.now();
+                if (now - this.lastPreviewUpdate >= 120) {
+                    this.drawViewshedEntity.update(true);
+                    this.lastPreviewUpdate = now;
+                }
             }
         }, Cesium.ScreenSpaceEventType.MOUSE_MOVE);
     }
@@ -106,6 +111,7 @@ export default class Draw extends MouseDrawBase {
                     (this.drawViewshedEntity as any)[typedKey] = options[typedKey];
                 }
             });
+            this.drawViewshedEntity.update();
         }
     }
 }

@@ -1,3 +1,4 @@
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-nocheck
 import glsl from './glsl';
 import * as Cesium from 'cesium';
@@ -37,6 +38,10 @@ class ViewShed {
     private postStage?: Cesium.PostProcessStage | Cesium.PostProcessStageComposite;
     private lightCamera?: Cesium.Camera;
     private shadowMap?: Cesium.ShadowMap;
+    private terrainOverlays: Cesium.GroundPrimitive[] = [];
+    private terrainGrid?: Cesium.GroundPolylinePrimitive;
+    private terrainRequest = 0;
+    private terrainFinalized = false;
     /** 恢复场景：通视依赖地形向 ShadowMap 投射，默认 Globe 为 RECEIVE_ONLY 时立方体阴影为空 */
     private sceneShadowMapBackup?: Cesium.ShadowMap | null;
     private globeShadowsBackup?: Cesium.ShadowMode;
@@ -73,17 +78,25 @@ class ViewShed {
         this.isSketch = true;
     }
 
-    add() {
+    add(preview = false) {
         this.ensureShadowCastContext();
         this.createLightCamera();
-        this.createShadowMap();
+        this.createShadowMap(preview);
         this.drawSketch();
         this.createPostStage();
     }
 
-    update() {
+    update(preview = false) {
+        if (this.terrainFinalized && !preview) {
+            this.finalizeTerrain();
+            return;
+        }
+        if (!Number.isFinite(this.viewDistance) || this.viewDistance < 1) {
+            this.clear();
+            return;
+        }
         this.clear();
-        this.add();
+        this.add(preview);
         if (!this.isSketch) {
             this.clearSketch();
         }
@@ -101,6 +114,16 @@ class ViewShed {
     }
 
     clear() {
+        this.terrainRequest++;
+        this.terrainFinalized = false;
+        this.terrainOverlays.forEach((overlay) => {
+            this.viewer.scene.groundPrimitives.remove(overlay);
+        });
+        this.terrainOverlays = [];
+        if (this.terrainGrid) {
+            this.viewer.scene.groundPrimitives.remove(this.terrainGrid);
+            this.terrainGrid = undefined;
+        }
         if (this.sketch) {
             this.viewer.entities.remove(this.sketch);
             this.sketch = undefined;
@@ -139,6 +162,249 @@ class ViewShed {
             globe.depthTestAgainstTerrain = this.globeDepthTestBackup;
             this.globeDepthTestBackup = undefined;
         }
+    }
+
+    /**
+     * 固定地形采样与遮挡判定：WGS84/ECEF 坐标，局部 ENU 方向，距离单位米。
+     * 从 viewer.terrainProvider 采样；每条射线 32 段、水平角 72 段。
+     * 精度受地形源和采样间距限制；有三维模型时再用最精细射线拾取检查遮挡。
+     */
+    async finalizeTerrain(): Promise<void> {
+        this.clear();
+        if (!Number.isFinite(this.viewDistance) || this.viewDistance < 1) return;
+        this.terrainFinalized = true;
+        const request = this.terrainRequest;
+        const angularSteps = 72;
+        const radialSteps = 32;
+        const frame = Cesium.Transforms.eastNorthUpToFixedFrame(this.viewPosition);
+        const inverse = Cesium.Matrix4.inverseTransformation(frame, new Cesium.Matrix4());
+        const positions: Cesium.Cartographic[] = [];
+        for (let a = 0; a <= angularSteps; a++) {
+            const heading = Cesium.Math.toRadians(
+                this.viewHeading -
+                    this.horizontalViewAngle / 2 +
+                    (this.horizontalViewAngle * a) / angularSteps
+            );
+            for (let r = 0; r <= radialSteps; r++) {
+                const distance = Math.max(1, (this.viewDistance * r) / radialSteps);
+                const local = new Cesium.Cartesian3(
+                    Math.sin(heading) * distance,
+                    Math.cos(heading) * distance,
+                    0
+                );
+                const world = Cesium.Matrix4.multiplyByPoint(frame, local, new Cesium.Cartesian3());
+                positions.push(Cesium.Cartographic.fromCartesian(world));
+            }
+        }
+        try {
+            const provider = this.viewer.terrainProvider;
+            if (provider.availability) {
+                await Cesium.sampleTerrainMostDetailed(provider, positions);
+            } else {
+                await Cesium.sampleTerrain(provider, 12, positions);
+            }
+        } catch (error) {
+            if (request === this.terrainRequest) {
+                // eslint-disable-next-line no-console
+                console.error('可视域地形采样失败', error);
+            }
+            return;
+        }
+        if (request !== this.terrainRequest || this.viewer.isDestroyed()) return;
+        if (
+            positions.some((point) => {
+                return !Number.isFinite(point.height);
+            })
+        ) {
+            // eslint-disable-next-line no-console
+            console.error('可视域地形采样缺少高程，无法生成可靠结果');
+            return;
+        }
+
+        const columns = radialSteps + 1;
+        const vertices = positions.map((point) => {
+            return Cesium.Cartesian3.fromRadians(point.longitude, point.latitude, point.height);
+        });
+        const cells: Array<{
+            corners: Cesium.Cartesian3[];
+            target: Cesium.Cartesian3;
+            visible: boolean;
+        }> = [];
+        const halfVertical = this.verticalViewAngle / 2;
+        for (let a = 0; a < angularSteps; a++) {
+            let maximumSlope = -Infinity;
+            for (let r = 1; r <= radialSteps; r++) {
+                const index = a * columns + r;
+                const local = Cesium.Matrix4.multiplyByPoint(
+                    inverse,
+                    vertices[index],
+                    new Cesium.Cartesian3()
+                );
+                const horizontal = Math.hypot(local.x, local.y);
+                const slope = local.z / horizontal;
+                const pitch = Cesium.Math.toDegrees(Math.atan(slope));
+                const inVerticalField = Math.abs(pitch - this.viewPitch) <= halfVertical;
+                const visible = inVerticalField && slope >= maximumSlope - 0.001;
+                maximumSlope = Math.max(maximumSlope, slope);
+                if (!inVerticalField) continue;
+                const corners = [
+                    vertices[a * columns + r - 1],
+                    vertices[(a + 1) * columns + r - 1],
+                    vertices[(a + 1) * columns + r],
+                    vertices[index],
+                ];
+                cells.push({ corners, target: vertices[index], visible });
+            }
+        }
+        if (this.hasModels()) {
+            try {
+                await this.applyModelOcclusion(cells, request);
+            } catch (error) {
+                if (request === this.terrainRequest) {
+                    // eslint-disable-next-line no-console
+                    console.error('可视域模型遮挡计算失败', error);
+                }
+                return;
+            }
+        }
+        if (request !== this.terrainRequest || this.viewer.isDestroyed()) return;
+
+        const visibleInstances: Cesium.GeometryInstance[] = [];
+        const hiddenInstances: Cesium.GeometryInstance[] = [];
+        for (const cell of cells) {
+            (cell.visible ? visibleInstances : hiddenInstances).push(
+                new Cesium.GeometryInstance({
+                    geometry: Cesium.PolygonGeometry.fromPositions({ positions: cell.corners }),
+                    attributes: {
+                        color: Cesium.ColorGeometryInstanceAttribute.fromColor(
+                            (cell.visible
+                                ? this.visibleAreaColor
+                                : this.invisibleAreaColor
+                            ).withAlpha(0.5)
+                        ),
+                    },
+                })
+            );
+        }
+        if (request !== this.terrainRequest) return;
+        for (const instances of [visibleInstances, hiddenInstances]) {
+            if (instances.length === 0) continue;
+            this.terrainOverlays.push(
+                this.viewer.scene.groundPrimitives.add(
+                    new Cesium.GroundPrimitive({
+                        geometryInstances: instances,
+                        appearance: new Cesium.PerInstanceColorAppearance({ translucent: true }),
+                        classificationType: Cesium.ClassificationType.TERRAIN,
+                        asynchronous: true,
+                    })
+                )
+            );
+        }
+        if (this.isSketch) this.drawTerrainGrid(vertices, angularSteps, radialSteps);
+        this.viewer.scene.requestRender();
+    }
+
+    private hasModels(): boolean {
+        const containsModel = (collection: Cesium.PrimitiveCollection): boolean => {
+            for (let i = 0; i < collection.length; i++) {
+                const primitive = collection.get(i);
+                if (
+                    primitive instanceof Cesium.Cesium3DTileset ||
+                    primitive instanceof Cesium.Model
+                ) {
+                    return true;
+                }
+                if (primitive instanceof Cesium.PrimitiveCollection && containsModel(primitive)) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        return (
+            containsModel(this.viewer.scene.primitives) ||
+            this.viewer.entities.values.some((entity) => {
+                return Boolean(entity.model);
+            })
+        );
+    }
+
+    private async applyModelOcclusion(
+        cells: Array<{ target: Cesium.Cartesian3; visible: boolean }>,
+        request: number
+    ): Promise<void> {
+        const candidates = cells.filter((cell) => {
+            return cell.visible;
+        });
+        let next = 0;
+        const worker = async () => {
+            while (next < candidates.length && request === this.terrainRequest) {
+                const cell = candidates[next++];
+                const direction = Cesium.Cartesian3.subtract(
+                    cell.target,
+                    this.viewPosition,
+                    new Cesium.Cartesian3()
+                );
+                const targetDistance = Cesium.Cartesian3.magnitude(direction);
+                if (targetDistance < 2) continue;
+                Cesium.Cartesian3.normalize(direction, direction);
+                const origin = Cesium.Cartesian3.multiplyByScalar(
+                    direction,
+                    0.5,
+                    new Cesium.Cartesian3()
+                );
+                Cesium.Cartesian3.add(this.viewPosition, origin, origin);
+                const hit = await this.viewer.scene.pickFromRayMostDetailed(
+                    new Cesium.Ray(origin, direction)
+                );
+                if (
+                    hit?.object &&
+                    hit.position &&
+                    Cesium.Cartesian3.distance(origin, hit.position) < targetDistance - 1.5
+                ) {
+                    cell.visible = false;
+                }
+            }
+        };
+        await Promise.all(Array.from({ length: Math.min(8, candidates.length) }, worker));
+    }
+
+    /** 绘制贴地网线，不复用悬空的椭球轮廓。 */
+    private drawTerrainGrid(
+        vertices: Cesium.Cartesian3[],
+        angularSteps: number,
+        radialSteps: number
+    ): void {
+        const columns = radialSteps + 1;
+        const instances: Cesium.GeometryInstance[] = [];
+        const addLine = (positions: Cesium.Cartesian3[]) => {
+            instances.push(
+                new Cesium.GeometryInstance({
+                    geometry: new Cesium.GroundPolylineGeometry({ positions, width: 1 }),
+                    attributes: {
+                        color: Cesium.ColorGeometryInstanceAttribute.fromColor(
+                            Cesium.Color.GHOSTWHITE.withAlpha(0.5)
+                        ),
+                    },
+                })
+            );
+        };
+        for (let a = 0; a <= angularSteps; a += 6) {
+            addLine(vertices.slice(a * columns, (a + 1) * columns));
+        }
+        for (let r = 4; r <= radialSteps; r += 4) {
+            const arc: Cesium.Cartesian3[] = [];
+            for (let a = 0; a <= angularSteps; a++) {
+                arc.push(vertices[a * columns + r]);
+            }
+            addLine(arc);
+        }
+        this.terrainGrid = this.viewer.scene.groundPrimitives.add(
+            new Cesium.GroundPolylinePrimitive({
+                geometryInstances: instances,
+                appearance: new Cesium.PolylineColorAppearance(),
+                asynchronous: true,
+            })
+        );
     }
 
     private getFrameState() {
@@ -193,16 +459,6 @@ class ViewShed {
     private createLightCamera() {
         this.lightCamera = new Cesium.Camera(this.viewer.scene);
         this.lightCamera.position = this.viewPosition;
-        if (!this.viewDistance) return;
-        // 避免 viewDistance 太小，导致 cesium 报错
-        if (this.viewDistance < 1) {
-            const stringDistanceView = this.viewDistance.toString();
-            let index;
-            if (stringDistanceView.includes('.')) {
-                index = stringDistanceView.split('.')[1].length;
-            }
-            this.viewDistance = this.viewDistance * Math.pow(10, Number(index) + 1);
-        }
         this.lightCamera.frustum.near = this.viewDistance * 0.001; //近截面距离
         this.lightCamera.frustum.far = this.viewDistance; // 远截面距离
         const hr = Cesium.Math.toRadians(this.horizontalViewAngle);
@@ -231,7 +487,7 @@ class ViewShed {
     /**
      * @method 创建阴影贴图
      */
-    private createShadowMap() {
+    private createShadowMap(preview: boolean) {
         const shadowOption = {
             context: this.viewer.scene.context,
             lightCamera: this.lightCamera as Cesium.Camera,
@@ -239,8 +495,8 @@ class ViewShed {
             isPointLight: true,
             pointLightRadius: this.viewDistance,
             cascadesEnabled: false,
-            size: this.size,
-            softShadows: this.softShadows,
+            size: preview ? Math.min(this.size, 512) : this.size,
+            softShadows: preview ? false : this.softShadows,
             normalOffset: false,
             fromLightSource: false,
         };
@@ -304,6 +560,9 @@ class ViewShed {
                 helsing_viewDistance: () => {
                     return this.viewDistance;
                 },
+                helsing_nearDistance: () => {
+                    return (this.lightCamera as Cesium.Camera).frustum.near;
+                },
                 helsing_visibleAreaColor: () => {
                     const c = this.visibleAreaColor;
                     return Cesium.Cartesian4.fromElements(
@@ -336,7 +595,6 @@ class ViewShed {
         const scratchRight = new Cesium.Cartesian3();
         const scratchRotation = new Cesium.Matrix3();
         const scratchOrientation = new Cesium.Quaternion();
-        const position = (this.lightCamera as Cesium.Camera).positionWC;
         const direction = (this.lightCamera as Cesium.Camera).directionWC;
         const up = (this.lightCamera as Cesium.Camera).upWC;
         let right = (this.lightCamera as Cesium.Camera).rightWC;

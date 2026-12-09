@@ -13,6 +13,13 @@ export {
 
 export { AnimatedRasterLayer } from '@tools/radarLayer/AnimatedRasterLayer';
 export { HardEdgeRasterLayer } from '@tools/radarLayer/HardEdgeRasterLayer';
+export { analyzeRadarCoverage } from '@tools/radarCoverage/index';
+export type {
+    RadarSite,
+    RadarCoverageOptions,
+    RadarCoverageCell,
+    RadarCoverageResult,
+} from '@tools/radarCoverage/index';
 
 export { EarthProjection } from '@tools/earthProjection/index';
 

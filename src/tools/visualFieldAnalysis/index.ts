@@ -45,8 +45,13 @@ const screenSpaceEventHandler: VisualFieldAnalysis = {
         instance?.clear();
     },
     setInstance: (viewer: Cesium.Viewer) => {
+        if (instance && currentViewer !== viewer) {
+            instance.deactivate();
+            instance.clear();
+            instance.handler.destroy();
+            instance = null;
+        }
         currentViewer = viewer;
-        instance = null; // Reset instance when viewer changes
     },
     getInstance: () => {
         return instance?.drawViewshedEntity ?? null;
@@ -59,7 +64,8 @@ const screenSpaceEventHandler: VisualFieldAnalysis = {
     },
     cleanInstance: () => {
         if (instance) {
-            instance.drawViewshedEntity?.clear();
+            instance.deactivate();
+            instance.clear();
             instance.handler.destroy();
             instance = null;
         }
@@ -73,7 +79,7 @@ const screenSpaceEventHandler: VisualFieldAnalysis = {
     },
 };
 
-/** 通视分析 */
+/** 可视域分析 */
 export function useVisualFieldAnalysis(): VisualFieldAnalysis {
     return screenSpaceEventHandler;
 }

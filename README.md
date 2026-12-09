@@ -370,6 +370,23 @@ turntable.active();
 
 ---
 
+---
+
+## 雷达地形覆盖分析
+
+`analyzeRadarCoverage(terrainProvider, sites, options)` 从 `core` 入口导出。站点经纬度采用 WGS84 度，`heightMeters` 是高于站点地面的安装高度；探测距离、网格边长、视线采样间隔均使用米。可配置朝向、水平扫描角和垂直仰角范围。
+
+```ts
+const result = await analyzeRadarCoverage(viewer.terrainProvider, [
+    { id: '雷达 1', longitude: 111.2, latitude: 39.7, heightMeters: 30, rangeMeters: 2000 },
+], { cellSizeMeters: 250, lineSampleStepMeters: 250 });
+console.log(result.coveredAreaSquareMeters, result.blindAreaSquareMeters);
+```
+
+结果中的 `cells[].coveredBy` 列出覆盖每个格点的雷达 ID；空数组表示盲区，两个及以上 ID 表示重叠区。面积按网格近似统计。分析域为所有雷达探测圆的并集，遮挡只考虑 Cesium 地形，不包含建筑或雷达传播损耗。`playground` 的“雷达地形覆盖”面板可左键添加多个站点、右键结束选点并运行分析。
+
+---
+
 ## 雷达格点与动画栅格（`radarLayer`）
 
 依赖 **`@zip.js/zip.js`**（已在 peer 中声明）。数据一般为 **`.zip`**：内含一段长度前缀的 **UTF-8 JSON 头** + 二进制格点体（具体字段以解析结果 `header` 为准，常见含 `times`、`levels`、`xSize`、`ySize`、起止经纬度等）。
@@ -475,5 +492,7 @@ measureDistance.addToolsEventListener('cesiumToolsFxt', (e) => {
 ## 许可证
 
 [MIT](./LICENSE)
+
+
 
 

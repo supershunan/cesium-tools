@@ -9,6 +9,7 @@ import {
     useDrawing,
 } from '@src/core';
 import './tools.css';
+import RadarCoveragePanel from '../radarCoverage/RadarCoveragePanel';
 
 export default function Tools({ viewer }: { viewer: Cesium.Viewer }) {
     const { measureDistance, measureArea, measureAngle, measureBearing } = useMeasure(
@@ -220,7 +221,7 @@ export default function Tools({ viewer }: { viewer: Cesium.Viewer }) {
         {
             title: '空间分析',
             items: [
-                ['通视分析', handleVisbility],
+                ['可视域分析', handleVisbility],
                 ['坡向分析', handleSlopeDirectionAnalysis],
                 ['透视分析', handleVisibilityAnalysis],
             ],
@@ -248,6 +249,7 @@ export default function Tools({ viewer }: { viewer: Cesium.Viewer }) {
                 </button>
             </header>
             <div className="tools-content">
+                <RadarCoveragePanel viewer={viewer} />
                 {groups.map((group) => (
                     <section className="tools-group" key={group.title}>
                         <h2>{group.title}</h2>

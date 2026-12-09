@@ -101,7 +101,7 @@ import {
 } from 'cesium-tools-fxt';
 
 function MapTools({ viewer }: { viewer: Cesium.Viewer }) {
-  const { measureDistance, measureArea, measureAngle, measureTheHeightOfTheGround } = useMeasure(
+  const { measureDistance, measureArea, measureAngle, measureBearing } = useMeasure(
     viewer,
     Cesium
   );
@@ -204,7 +204,7 @@ const {
   measureDistance,
   measureArea,
   measureAngle,
-  measureTheHeightOfTheGround,
+  measureBearing,
 } = useMeasure(viewer, Cesium);
 ```
 
@@ -222,7 +222,7 @@ const {
 | **距离** `measureDistance` | **左键** 依次加点折线；**右键** 结束当前折线段并开始下一段（若继续测量） |
 | **面积** `measureArea` | **左键** 加顶点；**右键** 闭合并完成当前多边形 |
 | **角度** `measureAngle` | **左键** 加折线顶点（第三点起显示夹角）；**右键** 结束（至少 3 点） |
-| **地表高度** `measureTheHeightOfTheGround` | **左键** 拾取一点并显示高度；**右键** 结束工具 |
+| **方位角** `measureBearing` | **左键** 依次拾取起点和终点，显示从真北顺时针计算的方位角；**右键** 结束工具 |
 
 ### 常用选项摘要
 
@@ -243,7 +243,7 @@ const {
 - `distance?`：边长标签样式
 - `angle?`：角度标签样式
 
-**高度** `TheHeightOfTheGroundActiveOptions`：
+**方位角** `BearingActiveOptions`：
 
 - `clampToGround`（必填）
 - `height?`：标签样式
@@ -422,7 +422,7 @@ bus.removeEventListener('myChannel', handler);
 
 多数工具在绘制/分析结束时会派发（具体以各工具 `dispatch` 为准），`ToolsEventTypeEnum` 中与包内工具相关的取值包括：
 
-- `lengthMeasurement`、`areaMeasurement`、`angleMeasurement`、`theHeightMeasurement`
+- `lengthMeasurement`、`areaMeasurement`、`angleMeasurement`、`bearingMeasurement`
 - `visualFieldAnalysis`、`visibilityAnalysis`
 - `slopDirectionAnalysis`
 - `turntableSwing`（枚举值为 `'theTurntableSwing'`）
@@ -475,3 +475,4 @@ measureDistance.addToolsEventListener('cesiumToolsFxt', (e) => {
 ## 许可证
 
 [MIT](./LICENSE)
+

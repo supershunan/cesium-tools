@@ -24,13 +24,26 @@ function App() {
         const v = new Cesium.Viewer('cesiumContainer', {
             infoBox: false,
             // terrain: Cesium.Terrain.fromWorldTerrain(),
-            // terrain: new Cesium.Terrain(
-            //     Cesium.ArcGISTiledElevationTerrainProvider.fromUrl(
-            //         'https://elevation3d.arcgis.com/arcgis/rest/services/WorldElevation3D/Terrain3D/ImageServer'
-            //     )
-            // ),
+            terrain: new Cesium.Terrain(
+                Cesium.ArcGISTiledElevationTerrainProvider.fromUrl(
+                    'https://elevation3d.arcgis.com/arcgis/rest/services/WorldElevation3D/Terrain3D/ImageServer'
+                )
+            ),
+            scene3DOnly: true, // 每个几何实例仅以3D渲染以节省GPU内存
             animation: false,
             timeline: false,
+            selectionIndicator: false,
+            automaticallyTrackDataSourceClocks: false,
+            requestRenderMode: true, // 按需渲染
+            maximumRenderTimeChange: Infinity,
+            shadows: false, // 关闭阴影，不计算太阳阴影、地形阴影等
+            msaaSamples: 1,
+            orderIndependentTranslucency: true,
+            contextOptions: {
+                webgl: {
+                    alpha: true,
+                },
+            },
         });
 
         setViewer(v);

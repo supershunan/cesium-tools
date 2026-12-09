@@ -1,5 +1,5 @@
 import * as Cesium from 'cesium';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import {
     useSlopeDirectionAnalysis,
     useVisualFieldAnalysis,
@@ -11,12 +11,11 @@ import {
 import './tools.css';
 
 export default function Tools({ viewer }: { viewer: Cesium.Viewer }) {
-    const [measure, setMeasure] = useState<Cesium.Viewer>();
-    const { measureDistance, measureArea, measureAngle } = useMeasure(
-        measure as Cesium.Viewer,
+    const { measureDistance, measureArea, measureAngle, measureBearing } = useMeasure(
+        viewer,
         Cesium
     );
-    const { drawing, drawingEntity } = useDrawing(measure as Cesium.Viewer, Cesium);
+    const { drawing, drawingEntity } = useDrawing(viewer, Cesium);
     const visualFieldAnalysis = useVisualFieldAnalysis();
     const slopeDirectionAnalysis = useSlopeDirectionAnalysis();
     const visibilityAnalysis = useVisibilityAnalysis();
@@ -24,17 +23,26 @@ export default function Tools({ viewer }: { viewer: Cesium.Viewer }) {
 
     useEffect(() => {
         if (!viewer) return;
-        setMeasure(viewer);
         visualFieldAnalysis.setInstance(viewer);
         slopeDirectionAnalysis.setInstance(viewer);
         visibilityAnalysis.setInstance(viewer);
         turntableSwing.setInstance(viewer);
     }, [viewer]);
 
+    useEffect(() => {
+        return () => {
+            measureDistance.deactivate();
+            measureArea.deactivate();
+            measureAngle.deactivate();
+            measureBearing.deactivate();
+        };
+    }, []);
+
     const handleClear = () => {
-        measureDistance.clear();
-        measureArea.clear();
-        measureAngle.clear();
+        measureDistance.deactivate();
+        measureArea.deactivate();
+        measureAngle.deactivate();
+        measureBearing.deactivate();
         visualFieldAnalysis.clear();
         slopeDirectionAnalysis.clear();
         visibilityAnalysis.clear();
@@ -75,6 +83,8 @@ export default function Tools({ viewer }: { viewer: Cesium.Viewer }) {
             },
         });
     };
+
+    const handleBearing = () => measureBearing.active();
 
     const handleVisbility = () => {
         visualFieldAnalysis.active();
@@ -197,44 +207,60 @@ export default function Tools({ viewer }: { viewer: Cesium.Viewer }) {
         // ], { type: 'line', lineColor: Cesium.Color.RED, width: 1, id: 'wkkk' })
     };
 
+    const groups = [
+        {
+            title: '测量',
+            items: [
+                ['距离', handleDistance],
+                ['面积', handleArea],
+                ['角度', handleAngle],
+                ['方位角', handleBearing],
+            ],
+        },
+        {
+            title: '空间分析',
+            items: [
+                ['通视分析', handleVisbility],
+                ['坡向分析', handleSlopeDirectionAnalysis],
+                ['透视分析', handleVisibilityAnalysis],
+            ],
+        },
+        {
+            title: '绘制与模拟',
+            items: [
+                ['画点', handleDrawingBillboard],
+                ['Primitive 绘制', handleDrawingDraw],
+                ['Entity 绘制', handleDrawingEntity],
+                ['转台模拟', handleTurntableSwing],
+            ],
+        },
+        { title: '调试', items: [['获取某个实体', getPrimvite]] },
+    ] as const;
     return (
-        <div>
-            <button className="btn2" onClick={handleClear}>
-                测试图层清除
-            </button>
-            <button className="btn12" onClick={getPrimvite}>
-                测试获取某个实体
-            </button>
-            <button className="btn4" onClick={handleDistance}>
-                距离
-            </button>
-            <button className="btn5" onClick={handleArea}>
-                面积
-            </button>
-            <button className="btn6" onClick={handleAngle}>
-                角度
-            </button>
-            <button className="btn7" onClick={handleVisbility}>
-                通视分析
-            </button>
-            <button className="btn8" onClick={handleSlopeDirectionAnalysis}>
-                坡向分析
-            </button>
-            <button className="btn9" onClick={handleVisibilityAnalysis}>
-                透视分析
-            </button>
-            <button className="btn10" onClick={handleTurntableSwing}>
-                转台模拟
-            </button>
-            <button className="btn11" onClick={handleDrawingBillboard}>
-                画点
-            </button>
-            <button className="btn13" onClick={handleDrawingDraw}>
-                primitive绘制
-            </button>
-            <button className="btn14" onClick={handleDrawingEntity}>
-                entity绘制
-            </button>
-        </div>
+        <aside className="tools-panel" aria-label="测试工具">
+            <header className="tools-header">
+                <div>
+                    <span className="tools-eyebrow">CESIUM PLAYGROUND</span>
+                    <h1>测试工具</h1>
+                </div>
+                <button className="tools-clear" onClick={handleClear}>
+                    清除结果
+                </button>
+            </header>
+            <div className="tools-content">
+                {groups.map((group) => (
+                    <section className="tools-group" key={group.title}>
+                        <h2>{group.title}</h2>
+                        <div className="tools-grid">
+                            {group.items.map(([label, action]) => (
+                                <button key={label} onClick={action}>
+                                    {label}
+                                </button>
+                            ))}
+                        </div>
+                    </section>
+                ))}
+            </div>
+        </aside>
     );
 }

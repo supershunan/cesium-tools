@@ -1,20 +1,6 @@
 import * as Cesium from 'cesium';
 import { Geodesic } from 'geographiclib-geodesic';
 
-/** 鞋带（Shoelace）公式计算面积 */
-const polygonArea = (points: number[][]) => {
-    let area = 0.0;
-    const n = points.length;
-    for (let i = 0; i < n; i++) {
-        const x1 = points[i][0];
-        const y1 = points[i][1];
-        const x2 = points[(i + 1) % n][0];
-        const y2 = points[(i + 1) % n][1];
-        area += x1 * y2 - x2 * y1;
-    }
-    return Math.abs(area) / 2.0;
-};
-
 const createGeodesicFromEllipsoid = (ellipsoid: Cesium.Ellipsoid) => {
     const semiMajor = ellipsoid.radii.x;
     const flattening = (ellipsoid.radii.x - ellipsoid.radii.z) / ellipsoid.radii.x;
@@ -117,42 +103,6 @@ const averagePosition = (
         Cesium.Cartesian3.add(center, position, center);
     }
     return Cesium.Cartesian3.divideByScalar(center, positions.length, center);
-};
-
-/**
- * 局部水平投影面积。
- *
- * 顶点会先投影到参考椭球面，再转换到多边形中心的 ENU 坐标系，最后用 East/North
- * 坐标执行鞋带公式。它适合中小范围测量；若需和 QGIS 的 Cartesian 结果严格一致，
- * 仍应先转换到与 QGIS 项目相同的投影 CRS。
- */
-export const computePlanarPolygonArea = (
-    Cesium: typeof import('cesium'),
-    positions: Cesium.Cartesian3[],
-    ellipsoid: Cesium.Ellipsoid = Cesium.Ellipsoid.WGS84
-): number => {
-    const ring = removeDuplicatePositions(Cesium, positions);
-    if (ring.length < 3) return 0;
-
-    const surfacePositions = ring.map((position) => {
-        return (
-            ellipsoid.scaleToGeodeticSurface(position, new Cesium.Cartesian3()) ??
-            Cesium.Cartesian3.clone(position)
-        );
-    });
-    const center =
-        ellipsoid.scaleToGeodeticSurface(
-            averagePosition(Cesium, surfacePositions),
-            new Cesium.Cartesian3()
-        ) ?? surfacePositions[0];
-    const enuToFixed = Cesium.Transforms.eastNorthUpToFixedFrame(center, ellipsoid);
-    const fixedToEnu = Cesium.Matrix4.inverseTransformation(enuToFixed, new Cesium.Matrix4());
-    const projected = surfacePositions.map((position) => {
-        const local = Cesium.Matrix4.multiplyByPoint(fixedToEnu, position, new Cesium.Cartesian3());
-        return [local.x, local.y];
-    });
-
-    return polygonArea(projected);
 };
 
 /**

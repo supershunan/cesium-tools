@@ -20,8 +20,8 @@ export enum ToolsEventTypeEnum {
     areaMeasurement = 'areaMeasurement',
     /** 角度 */
     angleMeasurement = 'angleMeasurement',
-    /** 高度 */
-    theHeightMeasurement = 'theHeightMeasurement',
+    /** 方位角 */
+    bearingMeasurement = 'bearingMeasurement',
     /** 模拟雷达转台旋转分析 */
     turntableSwing = 'theTurntableSwing',
     /** 坡向分析 */
@@ -36,7 +36,7 @@ export enum MeasureTypeEnum {
     distance = 'distance',
     area = 'area',
     angle = 'angle',
-    theHeight = 'theHeight',
+    bearing = 'bearing',
 }
 
 export enum DrawingTypeEnum {

@@ -3,7 +3,6 @@ import MouseEvent from '../mouseBase/mouseBase';
 import {
     compute3DPolygonArea,
     computeEllipsoidalPolygonArea,
-    computePlanarPolygonArea,
     computeTerrainSurfaceArea,
 } from './compute';
 import { MouseStatusEnum } from '../../enum/enum';
@@ -51,8 +50,8 @@ export default class AreaMeasurement extends MouseEvent {
         this.polygonEntities = {};
         this.tipAreaEntity = undefined;
         this.tipEntities = [];
-        this.areaMoveGeneration = 0;
-        this.areaClickGeneration = 0;
+        this.areaMoveGeneration++;
+        this.areaClickGeneration++;
     }
 
     active(options?: AreaActiveOptions): void {
@@ -88,8 +87,8 @@ export default class AreaMeasurement extends MouseEvent {
         this.polygonEntities = {};
         this.tipAreaEntity = undefined;
         this.tipEntities = [];
-        this.areaMoveGeneration = 0;
-        this.areaClickGeneration = 0;
+        this.areaMoveGeneration++;
+        this.areaClickGeneration++;
     }
 
     addToolsEventListener<T>(eventName: string, callback: EventCallback<T>) {
@@ -219,16 +218,19 @@ export default class AreaMeasurement extends MouseEvent {
             ellipsoid
         );
         const cartesianArea = compute3DPolygonArea(this.cesium, descartesPoints);
-        const terrainSurfaceArea = await computeTerrainSurfaceArea(
-            this.cesium,
-            descartesPoints,
-            this.viewer.terrainProvider,
-            {
-                ellipsoid,
-                sampleStepMeters: this.options?.terrainSampleStepMeters,
-                gridSegments: this.options?.terrainGridSegments,
-            }
-        );
+        const terrainSurfaceArea =
+            type === MouseStatusEnum.move
+                ? undefined
+                : await computeTerrainSurfaceArea(
+                      this.cesium,
+                      descartesPoints,
+                      this.viewer.terrainProvider,
+                      {
+                          ellipsoid,
+                          sampleStepMeters: this.options?.terrainSampleStepMeters,
+                          gridSegments: this.options?.terrainGridSegments,
+                      }
+                  );
         if (
             (type === MouseStatusEnum.click && generation !== this.areaClickGeneration) ||
             (type === MouseStatusEnum.move && generation !== this.areaMoveGeneration)
@@ -239,7 +241,7 @@ export default class AreaMeasurement extends MouseEvent {
         const area = this.options?.area;
         const ellipsoidalText = ellipsoidalArea.toFixed(2);
         const cartesianText = cartesianArea.toFixed(2);
-        const terrainSurfaceText = terrainSurfaceArea.toFixed(2);
+        const terrainSurfaceText = terrainSurfaceArea?.toFixed(2) ?? '计算中';
 
         let text: string;
         if (area?.customRender) {

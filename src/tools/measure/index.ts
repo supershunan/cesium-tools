@@ -2,7 +2,7 @@ import * as Cesium from 'cesium';
 import LengthMeasurement from './lengthMeasurement';
 import AreaMeasurement from './areaMeasurement';
 import AngleMeasurement from './angleMeasurement';
-import TheHeightOfTheGround from './theHeightOfTheGround';
+import BearingMeasurement from './bearingMeasurement';
 import { EventCallback } from '../../type/type';
 import { MeasureTypeEnum } from '../../enum/enum';
 
@@ -58,9 +58,8 @@ export interface LengthActiveOptions {
     line?: LabelOptions;
 }
 
-export interface TheHeightOfTheGroundActiveOptions {
-    clampToGround: boolean;
-    height?: LabelOptions;
+export interface BearingActiveOptions {
+    bearing?: LabelOptions;
 }
 
 export interface MeasurementActions<T = unknown> {
@@ -83,14 +82,13 @@ export interface Measure {
     measureArea: MeasurementActions<AreaActiveOptions>;
     /** 角度测量 */
     measureAngle: MeasurementActions<AngleActiveOptions>;
-    /** 地表高度测量 */
-    measureTheHeightOfTheGround: MeasurementActions<TheHeightOfTheGroundActiveOptions>;
+    /** 两点真北方位角测量 */
+    measureBearing: MeasurementActions<BearingActiveOptions>;
 }
 
 export function useMeasure(viewer: Cesium.Viewer, cesium: typeof Cesium): Measure {
     // 存储测量实例
     const currentMeasurement: Record<string, MeasurementActions<any>> = {};
-    let handler: Cesium.ScreenSpaceEventHandler | null = null;
 
     // 通用的创建测量方法
     const createMeasurement = <T = unknown>(
@@ -102,7 +100,7 @@ export function useMeasure(viewer: Cesium.Viewer, cesium: typeof Cesium): Measur
         type: string
     ): MeasurementActions<T> => {
         if (!currentMeasurement[type]) {
-            handler = new Cesium.ScreenSpaceEventHandler(viewer?.scene.canvas);
+            const handler = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
             const measurement = new MeasurementClass(viewer, handler, cesium);
             currentMeasurement[type] = measurement;
         }
@@ -113,7 +111,6 @@ export function useMeasure(viewer: Cesium.Viewer, cesium: typeof Cesium): Measur
             },
             deactivate: () => {
                 currentMeasurement[type]?.deactivate();
-                handler?.destroy();
             },
             clear: () => {
                 currentMeasurement[type]?.clear();
@@ -137,10 +134,11 @@ export function useMeasure(viewer: Cesium.Viewer, cesium: typeof Cesium): Measur
         AngleMeasurement,
         MeasureTypeEnum.angle
     );
-    const measureTheHeightOfTheGround = createMeasurement<TheHeightOfTheGroundActiveOptions>(
-        TheHeightOfTheGround,
-        MeasureTypeEnum.theHeight
+    const measureBearing = createMeasurement<BearingActiveOptions>(
+        BearingMeasurement,
+        MeasureTypeEnum.bearing
     );
 
-    return { measureDistance, measureArea, measureAngle, measureTheHeightOfTheGround };
+    return { measureDistance, measureArea, measureAngle, measureBearing };
 }
+

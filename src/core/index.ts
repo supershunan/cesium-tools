@@ -76,7 +76,7 @@ export type {
     AngleActiveOptions,
     AreaActiveOptions,
     LengthActiveOptions,
-    TheHeightOfTheGroundActiveOptions,
+    BearingActiveOptions,
     MeasurementActions,
     Measure,
 } from '@tools/measure/index';

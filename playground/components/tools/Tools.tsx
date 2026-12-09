@@ -9,6 +9,7 @@ import {
     useDrawing,
     ProfileAnalysis,
     type ProfileResult,
+    ContourAnalysis,
 } from '@src/core';
 import './tools.css';
 import RadarCoveragePanel from '../radarCoverage/RadarCoveragePanel';
@@ -25,8 +26,12 @@ export default function Tools({ viewer }: { viewer: Cesium.Viewer }) {
     const visibilityAnalysis = useVisibilityAnalysis();
     const turntableSwing = useTurntableSwing();
     const profileAnalysisRef = useRef<ProfileAnalysis | null>(null);
+    const contourAnalysisRef = useRef<ContourAnalysis | null>(null);
     const [profileResult, setProfileResult] = useState<ProfileResult | null>(null);
     const [profileError, setProfileError] = useState<string | null>(null);
+    const [contourInterval, setContourInterval] = useState(10);
+    const [contourResolution, setContourResolution] = useState(64);
+    const [contourMessage, setContourMessage] = useState('');
 
     useEffect(() => {
         // StrictMode 会先执行一次 setup/cleanup，再重新 setup；每次都创建新 handler。
@@ -34,6 +39,15 @@ export default function Tools({ viewer }: { viewer: Cesium.Viewer }) {
         profileAnalysisRef.current = analysis;
         return () => {
             if (profileAnalysisRef.current === analysis) profileAnalysisRef.current = null;
+            analysis.destroy();
+        };
+    }, [viewer]);
+
+    useEffect(() => {
+        const analysis = new ContourAnalysis(viewer);
+        contourAnalysisRef.current = analysis;
+        return () => {
+            if (contourAnalysisRef.current === analysis) contourAnalysisRef.current = null;
             analysis.destroy();
         };
     }, [viewer]);
@@ -63,8 +77,10 @@ export default function Tools({ viewer }: { viewer: Cesium.Viewer }) {
         visualFieldAnalysis.clear();
         slopeDirectionAnalysis.clear();
         profileAnalysisRef.current?.deactivate();
+        contourAnalysisRef.current?.deactivate();
         setProfileResult(null);
         setProfileError(null);
+        setContourMessage('');
         visibilityAnalysis.clear();
         turntableSwing.clear();
         drawing.clear();
@@ -104,7 +120,9 @@ export default function Tools({ viewer }: { viewer: Cesium.Viewer }) {
         });
     };
 
-    const handleBearing = () => measureBearing.active();
+    const handleBearing = () => {
+        return measureBearing.active();
+    };
 
     const handleVisbility = () => {
         visualFieldAnalysis.active();
@@ -119,7 +137,25 @@ export default function Tools({ viewer }: { viewer: Cesium.Viewer }) {
         setProfileError(null);
         profileAnalysisRef.current?.active({
             onResult: setProfileResult,
-            onError: (error) => setProfileError(error.message),
+            onError: (error) => {
+                return setProfileError(error.message);
+            },
+        });
+    };
+
+    const handleContourAnalysis = () => {
+        setContourMessage('左键圈选区域，右键生成等高线');
+        contourAnalysisRef.current?.active({
+            interval: contourInterval,
+            resolution: contourResolution,
+            onResult: (result) => {
+                setContourMessage(
+                    `已生成 ${result.segments.length} 段等高线，高程 ${result.minHeight.toFixed(1)}～${result.maxHeight.toFixed(1)} m`
+                );
+            },
+            onError: (error) => {
+                return setContourMessage(error.message);
+            },
         });
     };
 
@@ -252,6 +288,7 @@ export default function Tools({ viewer }: { viewer: Cesium.Viewer }) {
                 ['可视域分析', handleVisbility],
                 ['坡向分析', handleSlopeDirectionAnalysis],
                 ['剖面分析', handleProfileAnalysis],
+                ['等高线分析', handleContourAnalysis],
                 ['透视分析', handleVisibilityAnalysis],
             ],
         },
@@ -280,18 +317,60 @@ export default function Tools({ viewer }: { viewer: Cesium.Viewer }) {
                 </header>
                 <div className="tools-content">
                     <RadarCoveragePanel viewer={viewer} />
-                    {groups.map((group) => (
-                        <section className="tools-group" key={group.title}>
-                            <h2>{group.title}</h2>
-                            <div className="tools-grid">
-                                {group.items.map(([label, action]) => (
-                                    <button key={label} onClick={action}>
-                                        {label}
-                                    </button>
-                                ))}
-                            </div>
-                        </section>
-                    ))}
+                    {groups.map((group) => {
+                        return (
+                            <section className="tools-group" key={group.title}>
+                                <h2>{group.title}</h2>
+                                {group.title === '空间分析' && (
+                                    <div className="contour-fields">
+                                        <label>
+                                            等高距 m
+                                            <input
+                                                type="number"
+                                                min="0.1"
+                                                step="1"
+                                                value={contourInterval}
+                                                onChange={(event) => {
+                                                    return setContourInterval(
+                                                        Number(event.target.value)
+                                                    );
+                                                }}
+                                            />
+                                        </label>
+                                        <label>
+                                            网格密度
+                                            <input
+                                                type="number"
+                                                min="8"
+                                                max="128"
+                                                step="1"
+                                                value={contourResolution}
+                                                onChange={(event) => {
+                                                    return setContourResolution(
+                                                        Number(event.target.value)
+                                                    );
+                                                }}
+                                            />
+                                        </label>
+                                    </div>
+                                )}
+                                <div className="tools-grid">
+                                    {group.items.map(([label, action]) => {
+                                        return (
+                                            <button key={label} onClick={action}>
+                                                {label}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                                {group.title === '空间分析' && contourMessage && (
+                                    <p className="contour-message" role="status">
+                                        {contourMessage}
+                                    </p>
+                                )}
+                            </section>
+                        );
+                    })}
                 </div>
             </aside>
             {profileResult && (

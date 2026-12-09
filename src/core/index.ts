@@ -22,6 +22,14 @@ export type {
 } from '@tools/radarCoverage/index';
 
 export { EarthProjection } from '@tools/earthProjection/index';
+export { ContourAnalysis, computeContourSegments } from '@tools/contourAnalysis/index';
+export type {
+    ContourAnalysisOptions,
+    ContourResult,
+    ContourSegment,
+    ContourVertex,
+    ContourPoint,
+} from '@tools/contourAnalysis/index';
 export {
     ProfileAnalysis,
     sampleTerrainProfile,

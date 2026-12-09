@@ -19,6 +19,7 @@ import {
     createVisibilityAnalysis,
     createSlopeDirectionAnalysis,
     ProfileAnalysis,
+    ContourAnalysis,
     createTurntableSwing,
     type Measure,
     type VisualFieldAnalysis,
@@ -35,6 +36,7 @@ export type CesiumToolsBundle = {
     visibilityAnalysis: VisibilityAnalysisProps;
     slopeDirectionAnalysis: SlopDerectionAnalysis;
     profileAnalysis: ProfileAnalysis;
+    contourAnalysis: ContourAnalysis;
     turntableSwing: TurntableSwingProps;
 };
 
@@ -44,6 +46,7 @@ function disposeAnalysisTools(bundle: CesiumToolsBundle | null): void {
     bundle.visibilityAnalysis.cleanInstance();
     bundle.slopeDirectionAnalysis.cleanInstance();
     bundle.profileAnalysis.destroy();
+    bundle.contourAnalysis.destroy();
     bundle.turntableSwing.cleanInstance();
 }
 
@@ -53,6 +56,7 @@ function createToolsBundle(viewer: Cesium.Viewer, CesiumNS: typeof Cesium): Cesi
     const visibilityAnalysis = createVisibilityAnalysis();
     const slopeDirectionAnalysis = createSlopeDirectionAnalysis();
     const profileAnalysis = new ProfileAnalysis(viewer);
+    const contourAnalysis = new ContourAnalysis(viewer);
     const turntableSwing = createTurntableSwing();
 
     visualFieldAnalysis.setInstance(viewer);
@@ -68,6 +72,7 @@ function createToolsBundle(viewer: Cesium.Viewer, CesiumNS: typeof Cesium): Cesi
         visibilityAnalysis,
         slopeDirectionAnalysis,
         profileAnalysis,
+        contourAnalysis,
         turntableSwing,
     };
 }

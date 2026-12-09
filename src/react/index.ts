@@ -13,6 +13,8 @@ export {
     ProfileAnalysis,
     sampleTerrainProfile,
     computeProfileStats,
+    ContourAnalysis,
+    computeContourSegments,
 } from '../core/index';
 
 export type {
@@ -29,6 +31,11 @@ export type {
     ProfileResult,
     ProfileSample,
     ProfileStats,
+    ContourAnalysisOptions,
+    ContourResult,
+    ContourSegment,
+    ContourVertex,
+    ContourPoint,
     TurntableSwingProps,
     DrawingTypeEnum,
     Points,

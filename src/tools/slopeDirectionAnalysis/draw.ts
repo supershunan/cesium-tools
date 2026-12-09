@@ -1,8 +1,8 @@
 import * as Cesium from 'cesium';
-import SloopAspectAnalysis from './slopeDerectiontAnalysis';
+import SlopeAspectAnalysis from './slopeDerectiontAnalysis';
 import MouseEvent from '../mouseBase/mouseBase';
 import { ToolsEventTypeEnum } from '../../enum/enum';
-import { EventCallback } from '../../type/type';
+import type { EventCallback } from '../../type/type';
 
 interface TerrainCoordinate {
     lng: number;
@@ -12,19 +12,19 @@ interface TerrainCoordinate {
 export default class Draw extends MouseEvent {
     protected viewer: Cesium.Viewer;
     handler: Cesium.ScreenSpaceEventHandler;
-    /** 网格切割的精度 单位(km) 最小为20 精度越大越消耗性能 */
+    /** 网格边长，单位 km；0 表示根据选区自动生成约 20 格宽的网格。 */
     distance: number;
-    slopeAspectAnalysis?: SloopAspectAnalysis;
+    slopeAspectAnalysis?: SlopeAspectAnalysis;
     private positionAry: Cesium.Cartesian3[] = [];
     private tempPositionAry: Cesium.Cartesian3 | undefined;
-    private polygonEntity?: Cesium.Entity | undefined;
+    private polygonEntity?: Cesium.Entity;
     private pointEntitys: Cesium.Entity[] = [];
 
     constructor(viewer: Cesium.Viewer, handler: Cesium.ScreenSpaceEventHandler) {
         super(viewer, handler);
         this.viewer = viewer;
         this.handler = handler;
-        this.distance = 20;
+        this.distance = 0;
     }
 
     active(): void {
@@ -43,11 +43,14 @@ export default class Draw extends MouseEvent {
 
     clear(): void {
         this.slopeAspectAnalysis && this.slopeAspectAnalysis.clear();
+        this.slopeAspectAnalysis = undefined;
         this.polygonEntity && this.viewer.entities.remove(this.polygonEntity);
         this.pointEntitys.length &&
             this.pointEntitys.forEach((entits) => {
                 return this.viewer.entities.remove(entits);
             });
+        this.polygonEntity = undefined;
+        this.pointEntitys = [];
     }
 
     addToolsEventListener<T>(eventName: string, callback: EventCallback<T>) {
@@ -60,7 +63,7 @@ export default class Draw extends MouseEvent {
 
     protected leftClickEvent(): void {
         this.handler.setInputAction((e: { position: Cesium.Cartesian2 }) => {
-            // 返回深度缓冲区和窗口位置重建的笛卡尔坐标
+            // 优先拾取模型表面或地形；这些顶点只界定分析范围。
             const currentPosition = this.getCatesian3FromPX(this.viewer, e.position);
             if (!currentPosition) return;
 
@@ -74,7 +77,7 @@ export default class Draw extends MouseEvent {
         this.handler.setInputAction(() => {
             if (this.positionAry.length < 3) return;
 
-            this.positionAry.push(this.positionAry[0]);
+            // PolygonHierarchy 会自动闭合；分析用顶点不能重复首点。
             this.dispatch('cesiumToolsFxt', {
                 type: ToolsEventTypeEnum.slopDirectionAnalysis,
                 status: 'finished',
@@ -94,13 +97,14 @@ export default class Draw extends MouseEvent {
     }
 
     protected analysisPolygon = () => {
+        const polygon = this.polygonEntity;
+        const positions = [...this.positionAry];
         this.clear();
-        if (this.polygonEntity) {
-            this.slopeAspectAnalysis = new SloopAspectAnalysis(
+        if (polygon) {
+            this.slopeAspectAnalysis = new SlopeAspectAnalysis(
                 this.viewer,
-                this.polygonEntity,
                 this.distance,
-                this.positionAry
+                positions
             );
             this.slopeAspectAnalysis.add();
         }
@@ -146,7 +150,7 @@ export default class Draw extends MouseEvent {
     ): Cesium.Cartesian3 | null => {
         // 返回图元信息
         const picks = viewer.scene.drillPick(px);
-        let cartesian = null;
+        let cartesian: Cesium.Cartesian3 | undefined;
         let isOn3dtiles = false,
             isOnTerrain = false;
         for (const i in picks) {
@@ -161,7 +165,6 @@ export default class Draw extends MouseEvent {
             }
             // 3dtilset
             if (isOn3dtiles) {
-                viewer.scene.pick(px);
                 cartesian = viewer.scene.pickPosition(px);
                 if (cartesian) {
                     const cartographic = Cesium.Cartographic.fromCartesian(cartesian);
@@ -200,30 +203,20 @@ export default class Draw extends MouseEvent {
         return null;
     };
 
-    /***
-     * 坐标转换 84转笛卡尔
-     * @param position 地理坐标
-     * @return 三维位置坐标
-     */
+    /** 经纬度（度）和椭球高（米）转 WGS84 地心笛卡尔坐标（米）。 */
     protected transformWGS84ToCartesian = (
         position: TerrainCoordinate,
         alt?: number
     ): Cesium.Cartesian3 => {
-        return position
-            ? Cesium.Cartesian3.fromDegrees(
-                  position.lng,
-                  position.lat,
-                  (position.alt = alt || position.alt),
-                  Cesium.Ellipsoid.WGS84
-              )
-            : Cesium.Cartesian3.ZERO;
+        return Cesium.Cartesian3.fromDegrees(
+            position.lng,
+            position.lat,
+            alt ?? position.alt,
+            Cesium.Ellipsoid.WGS84
+        );
     };
 
-    /***
-     * 坐标转换 笛卡尔转84
-     * @param cartesian 三维位置坐标
-     * @return 地理坐标
-     */
+    /** WGS84 地心笛卡尔坐标（米）转经纬度（度）和椭球高（米）。 */
     protected transformCartesianToWGS84 = (cartesian: Cesium.Cartesian3): TerrainCoordinate => {
         const ellipsoid = Cesium.Ellipsoid.WGS84;
         const cartographic = ellipsoid.cartesianToCartographic(cartesian);

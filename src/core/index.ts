@@ -103,5 +103,8 @@ export type {
 } from '@tools/draw/type';
 export type { VisualFieldAnalysis } from '@tools/visualFieldAnalysis/index';
 export type { VisibilityAnalysisProps } from '@tools/visibilityAnalysis/index';
-export type { SlopDerectionAnalysis } from '@tools/slopeDirectionAnalysis/index';
+export type {
+    SlopeDirectionAnalysis,
+    SlopDerectionAnalysis,
+} from '@tools/slopeDirectionAnalysis/index';
 export type { TurntableSwingProps } from '@tools/turntableSwing/index';

@@ -20,6 +20,7 @@ export type {
     EntityDrawingActions,
     VisualFieldAnalysis,
     VisibilityAnalysisProps,
+    SlopeDirectionAnalysis,
     SlopDerectionAnalysis,
     TurntableSwingProps,
     DrawingTypeEnum,

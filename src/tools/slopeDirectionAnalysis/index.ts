@@ -1,15 +1,15 @@
 import * as Cesium from 'cesium';
 import Draw from './draw';
-import SloopAspectAnalysis from './slopeDerectiontAnalysis';
-import { EventCallback } from '../../type/type';
+import SlopeAspectAnalysis from './slopeDerectiontAnalysis';
+import type { EventCallback } from '../../type/type';
 
-export interface SlopDerectionAnalysis {
+export interface SlopeDirectionAnalysis {
     active: () => void;
     deactivate: () => void;
     clear: () => void;
     setInstance: (viewer: Cesium.Viewer) => void;
-    getInstance: () => SloopAspectAnalysis | null;
-    /** 设置网格切割的精度 单位(km) 最小为20 精度越大越消耗性能 */
+    getInstance: () => SlopeAspectAnalysis | null;
+    /** 设置网格边长，单位 km，最小 0.01（10 m）；默认按选区自动计算。 */
     setDistance: (value: number) => void;
     cleanInstance: () => void;
     /** 事件名 cesiumToolsFxt */
@@ -18,7 +18,10 @@ export interface SlopDerectionAnalysis {
     removeToolsEventListener: (eventName: string, callback?: EventCallback<unknown>) => void;
 }
 
-const MIN_DISTANCE = 20;
+/** @deprecated 拼写修正前的公开类型名；请使用 SlopeDirectionAnalysis。 */
+export type SlopDerectionAnalysis = SlopeDirectionAnalysis;
+
+const MIN_DISTANCE = 0.01;
 
 let instance: Draw | null = null;
 let currentViewer: Cesium.Viewer | null = null;
@@ -29,12 +32,12 @@ function ensureInstance(): Draw {
         instance = new Draw(currentViewer, handler);
     }
     if (!instance) {
-        throw new Error('SlopDerectionAnalysis instance not initialized. Call setInstance first.');
+        throw new Error('SlopeDirectionAnalysis instance not initialized. Call setInstance first.');
     }
     return instance;
 }
 
-const slopDerectionAnalysis: SlopDerectionAnalysis = {
+const slopDerectionAnalysis: SlopeDirectionAnalysis = {
     active: () => {
         ensureInstance().active();
     },
@@ -45,20 +48,25 @@ const slopDerectionAnalysis: SlopDerectionAnalysis = {
         instance?.clear();
     },
     setInstance: (viewer: Cesium.Viewer) => {
+        if (instance) {
+            instance.deactivate();
+            instance.handler.destroy();
+        }
         currentViewer = viewer;
-        instance = null; // Reset instance when viewer changes
+        instance = null;
     },
     getInstance: () => {
         return instance?.slopeAspectAnalysis ?? null;
     },
     setDistance: (value: number) => {
-        if (value < MIN_DISTANCE) {
-            throw new Error(`坡向分析的精度最小为${MIN_DISTANCE}km`);
+        if (!Number.isFinite(value) || value < MIN_DISTANCE) {
+            throw new Error(`坡向分析网格边长最小为 ${MIN_DISTANCE} km`);
         }
         ensureInstance().distance = value;
     },
     cleanInstance: () => {
         if (instance) {
+            instance.deactivate();
             instance.handler.destroy();
             instance = null;
         }
@@ -73,6 +81,6 @@ const slopDerectionAnalysis: SlopDerectionAnalysis = {
 };
 
 /** 坡向分析 */
-export function useSlopeDirectionAnalysis(): SlopDerectionAnalysis {
+export function useSlopeDirectionAnalysis(): SlopeDirectionAnalysis {
     return slopDerectionAnalysis;
 }

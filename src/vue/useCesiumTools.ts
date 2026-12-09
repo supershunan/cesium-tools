@@ -3,7 +3,14 @@
  *
  * import { useCesiumTools } from 'cesium-tools-fxt/vue'
  */
-import { onUnmounted, shallowRef, watch, type MaybeRefOrGetter, toValue, type ShallowRef } from 'vue';
+import {
+    onUnmounted,
+    shallowRef,
+    watch,
+    type MaybeRefOrGetter,
+    toValue,
+    type ShallowRef,
+} from 'vue';
 import type * as Cesium from 'cesium';
 import {
     createMeasure,
@@ -11,6 +18,7 @@ import {
     createVisualFieldAnalysis,
     createVisibilityAnalysis,
     createSlopeDirectionAnalysis,
+    ProfileAnalysis,
     createTurntableSwing,
     type Measure,
     type VisualFieldAnalysis,
@@ -26,6 +34,7 @@ export type CesiumToolsBundle = {
     visualFieldAnalysis: VisualFieldAnalysis;
     visibilityAnalysis: VisibilityAnalysisProps;
     slopeDirectionAnalysis: SlopDerectionAnalysis;
+    profileAnalysis: ProfileAnalysis;
     turntableSwing: TurntableSwingProps;
 };
 
@@ -34,6 +43,7 @@ function disposeAnalysisTools(bundle: CesiumToolsBundle | null): void {
     bundle.visualFieldAnalysis.cleanInstance();
     bundle.visibilityAnalysis.cleanInstance();
     bundle.slopeDirectionAnalysis.cleanInstance();
+    bundle.profileAnalysis.destroy();
     bundle.turntableSwing.cleanInstance();
 }
 
@@ -42,6 +52,7 @@ function createToolsBundle(viewer: Cesium.Viewer, CesiumNS: typeof Cesium): Cesi
     const visualFieldAnalysis = createVisualFieldAnalysis();
     const visibilityAnalysis = createVisibilityAnalysis();
     const slopeDirectionAnalysis = createSlopeDirectionAnalysis();
+    const profileAnalysis = new ProfileAnalysis(viewer);
     const turntableSwing = createTurntableSwing();
 
     visualFieldAnalysis.setInstance(viewer);
@@ -56,6 +67,7 @@ function createToolsBundle(viewer: Cesium.Viewer, CesiumNS: typeof Cesium): Cesi
         visualFieldAnalysis,
         visibilityAnalysis,
         slopeDirectionAnalysis,
+        profileAnalysis,
         turntableSwing,
     };
 }
@@ -71,7 +83,9 @@ export function useCesiumTools(
     const tools = shallowRef<CesiumToolsBundle | null>(null);
 
     watch(
-        () => toValue(viewer),
+        () => {
+            return toValue(viewer);
+        },
         (v, _prev, onCleanup) => {
             disposeAnalysisTools(tools.value);
             tools.value = null;

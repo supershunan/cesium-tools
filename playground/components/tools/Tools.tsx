@@ -1,5 +1,5 @@
 import * as Cesium from 'cesium';
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
     useSlopeDirectionAnalysis,
     useVisualFieldAnalysis,
@@ -7,9 +7,12 @@ import {
     useTurntableSwing,
     useMeasure,
     useDrawing,
+    ProfileAnalysis,
+    type ProfileResult,
 } from '@src/core';
 import './tools.css';
 import RadarCoveragePanel from '../radarCoverage/RadarCoveragePanel';
+import ProfileChart from './ProfileChart';
 
 export default function Tools({ viewer }: { viewer: Cesium.Viewer }) {
     const { measureDistance, measureArea, measureAngle, measureBearing } = useMeasure(
@@ -21,6 +24,19 @@ export default function Tools({ viewer }: { viewer: Cesium.Viewer }) {
     const slopeDirectionAnalysis = useSlopeDirectionAnalysis();
     const visibilityAnalysis = useVisibilityAnalysis();
     const turntableSwing = useTurntableSwing();
+    const profileAnalysisRef = useRef<ProfileAnalysis | null>(null);
+    const [profileResult, setProfileResult] = useState<ProfileResult | null>(null);
+    const [profileError, setProfileError] = useState<string | null>(null);
+
+    useEffect(() => {
+        // StrictMode 会先执行一次 setup/cleanup，再重新 setup；每次都创建新 handler。
+        const analysis = new ProfileAnalysis(viewer);
+        profileAnalysisRef.current = analysis;
+        return () => {
+            if (profileAnalysisRef.current === analysis) profileAnalysisRef.current = null;
+            analysis.destroy();
+        };
+    }, [viewer]);
 
     useEffect(() => {
         if (!viewer) return;
@@ -46,6 +62,9 @@ export default function Tools({ viewer }: { viewer: Cesium.Viewer }) {
         measureBearing.deactivate();
         visualFieldAnalysis.clear();
         slopeDirectionAnalysis.clear();
+        profileAnalysisRef.current?.deactivate();
+        setProfileResult(null);
+        setProfileError(null);
         visibilityAnalysis.clear();
         turntableSwing.clear();
         drawing.clear();
@@ -93,6 +112,15 @@ export default function Tools({ viewer }: { viewer: Cesium.Viewer }) {
 
     const handleSlopeDirectionAnalysis = () => {
         slopeDirectionAnalysis.active();
+    };
+
+    const handleProfileAnalysis = () => {
+        setProfileResult(null);
+        setProfileError(null);
+        profileAnalysisRef.current?.active({
+            onResult: setProfileResult,
+            onError: (error) => setProfileError(error.message),
+        });
     };
 
     const handleVisibilityAnalysis = () => {
@@ -223,6 +251,7 @@ export default function Tools({ viewer }: { viewer: Cesium.Viewer }) {
             items: [
                 ['可视域分析', handleVisbility],
                 ['坡向分析', handleSlopeDirectionAnalysis],
+                ['剖面分析', handleProfileAnalysis],
                 ['透视分析', handleVisibilityAnalysis],
             ],
         },
@@ -238,31 +267,47 @@ export default function Tools({ viewer }: { viewer: Cesium.Viewer }) {
         { title: '调试', items: [['获取某个实体', getPrimvite]] },
     ] as const;
     return (
-        <aside className="tools-panel" aria-label="测试工具">
-            <header className="tools-header">
-                <div>
-                    <span className="tools-eyebrow">CESIUM PLAYGROUND</span>
-                    <h1>测试工具</h1>
+        <>
+            <aside className="tools-panel" aria-label="测试工具">
+                <header className="tools-header">
+                    <div>
+                        <span className="tools-eyebrow">CESIUM PLAYGROUND</span>
+                        <h1>测试工具</h1>
+                    </div>
+                    <button className="tools-clear" onClick={handleClear}>
+                        清除结果
+                    </button>
+                </header>
+                <div className="tools-content">
+                    <RadarCoveragePanel viewer={viewer} />
+                    {groups.map((group) => (
+                        <section className="tools-group" key={group.title}>
+                            <h2>{group.title}</h2>
+                            <div className="tools-grid">
+                                {group.items.map(([label, action]) => (
+                                    <button key={label} onClick={action}>
+                                        {label}
+                                    </button>
+                                ))}
+                            </div>
+                        </section>
+                    ))}
                 </div>
-                <button className="tools-clear" onClick={handleClear}>
-                    清除结果
-                </button>
-            </header>
-            <div className="tools-content">
-                <RadarCoveragePanel viewer={viewer} />
-                {groups.map((group) => (
-                    <section className="tools-group" key={group.title}>
-                        <h2>{group.title}</h2>
-                        <div className="tools-grid">
-                            {group.items.map(([label, action]) => (
-                                <button key={label} onClick={action}>
-                                    {label}
-                                </button>
-                            ))}
-                        </div>
-                    </section>
-                ))}
-            </div>
-        </aside>
+            </aside>
+            {profileResult && (
+                <ProfileChart
+                    result={profileResult}
+                    onClose={() => {
+                        profileAnalysisRef.current?.deactivate();
+                        setProfileResult(null);
+                    }}
+                />
+            )}
+            {profileError && (
+                <div className="profile-error" role="alert">
+                    {profileError}
+                </div>
+            )}
+        </>
     );
 }

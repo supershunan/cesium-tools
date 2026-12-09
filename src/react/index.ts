@@ -10,6 +10,9 @@ export {
     useSlopeDirectionAnalysis,
     useTurntableSwing,
     useCesiumToolsManage,
+    ProfileAnalysis,
+    sampleTerrainProfile,
+    computeProfileStats,
 } from '../core/index';
 
 export type {
@@ -22,6 +25,10 @@ export type {
     VisibilityAnalysisProps,
     SlopeDirectionAnalysis,
     SlopDerectionAnalysis,
+    ProfileAnalysisOptions,
+    ProfileResult,
+    ProfileSample,
+    ProfileStats,
     TurntableSwingProps,
     DrawingTypeEnum,
     Points,

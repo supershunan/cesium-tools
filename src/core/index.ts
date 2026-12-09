@@ -22,6 +22,17 @@ export type {
 } from '@tools/radarCoverage/index';
 
 export { EarthProjection } from '@tools/earthProjection/index';
+export {
+    ProfileAnalysis,
+    sampleTerrainProfile,
+    computeProfileStats,
+} from '@tools/profileAnalysis/index';
+export type {
+    ProfileAnalysisOptions,
+    ProfileResult,
+    ProfileSample,
+    ProfileStats,
+} from '@tools/profileAnalysis/index';
 
 export { useMeasure as createMeasure, useMeasure } from '@tools/measure/index';
 export { useDrawing as createDrawing, useDrawing } from '@tools/draw/index';
